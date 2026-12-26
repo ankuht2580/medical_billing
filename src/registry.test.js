@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pharmacies, sampleDirectory } from './data.js';
-import { applyQuantities, normalizeMobile, validateDirectory, validatePharmacy } from './registry.js';
+import { normalizeMobile, validateDirectory, validatePharmacy, withMedicines } from './registry.js';
 
 test('demo lookup maps a normalized mobile to its assigned stores', () => {
   const { demoOwners } = validateDirectory(sampleDirectory);
@@ -26,14 +26,13 @@ test('hospital data requires valid prices and a real publication date', () => {
   assert.throws(() => validatePharmacy(hospital, retail.id), /Invalid pharmacy/);
 });
 
-test('draft changes are isolated from published stock and reject missing or negative quantities', () => {
+test('drafts replace the medicine list without changing published data', () => {
   const [published] = pharmacies;
-  const [first] = published.medicines;
-  const quantities = Object.fromEntries(published.medicines.map(({ id, quantity }) => [id, quantity]));
-  const draft = applyQuantities(published, { ...quantities, [first.id]: 0 });
+  const [first, ...rest] = published.medicines;
+  const draft = withMedicines(published, [{ ...first, quantity: 0 }, ...rest]);
   assert.equal(draft.medicines[0].quantity, 0);
   assert.notEqual(first.quantity, 0);
   assert.equal(draft.updated, published.updated);
-  assert.throws(() => applyQuantities(published, {}), /whole pack count/);
-  assert.throws(() => applyQuantities(published, { ...quantities, [first.id]: -1 }), /whole pack count/);
+  assert.throws(() => withMedicines(published, []), /at least one medicine/);
+  assert.throws(() => withMedicines(published, [{ ...first, quantity: -1 }]), /Invalid pharmacy/);
 });

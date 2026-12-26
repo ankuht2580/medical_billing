@@ -40,13 +40,7 @@ export function validatePharmacy(data, id) {
   return data;
 }
 
-export function applyQuantities(pharmacy, quantities) {
-  if (!quantities || !pharmacy.medicines.every(({ id }) =>
-    Object.hasOwn(quantities, id) && isQuantity(quantities[id]))) {
-    throw new Error('Enter a non-negative whole pack count for each medicine.');
-  }
-  return {
-    ...pharmacy,
-    medicines: pharmacy.medicines.map((item) => ({ ...item, quantity: quantities[item.id] })),
-  };
+export function withMedicines(pharmacy, medicines) {
+  if (!Array.isArray(medicines) || !medicines.length) throw new Error('A stock list needs at least one medicine.');
+  return validatePharmacy({ ...pharmacy, medicines }, pharmacy.id);
 }
