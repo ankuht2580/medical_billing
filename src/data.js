@@ -48,3 +48,12 @@ export const pharmacies = [
     ],
   },
 ];
+
+export const sampleDirectory = {
+  pharmacies: pharmacies.map(({ id, name }) => ({ id, name })),
+  demoOwners: [
+    { mobile: '0000000001', pharmacyIds: ['gomti-care'] },
+    { mobile: '0000000002', pharmacyIds: ['hazratganj-medicines'] },
+    { mobile: '0000000003', pharmacyIds: ['gomti-care', 'ganga-health'] },
+  ],
+};
