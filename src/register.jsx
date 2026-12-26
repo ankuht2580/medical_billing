@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowUpRight, CalendarDays, Copy, Download, Eye, FileBadge, FileSpreadsheet,
+  ArrowUpRight, CalendarDays, CloudUpload, Copy, Download, Eye, FileBadge, FileSpreadsheet, LogIn,
   MapPin, Package, Pencil, Printer, QrCode, Search, Trash2, UserRound, Building2, ChevronDown,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { hasBlobSource } from './blob-data.js';
 import { describeChanges, ImportStock, StockEditor } from './owner-tools.jsx';
-import { validatePharmacy, withMedicines } from './registry.js';
-import { diffStock, HOSPITAL, STATUSES, statusOf, summarize } from './stock.js';
-import { dateFormat, downloadText, formatDate, istDate, plural, rupees } from './ui.jsx';
+import { publishStock, signInUrl } from './publish-api.js';
+import { validatePharmacy, withMedicines } from '../api/shared/registry.js';
+import { diffStock, HOSPITAL, STATUSES, statusOf, summarize } from '../api/shared/stock.js';
+import { dateFormat, Dialog, downloadText, formatDate, istDate, plural, rupees } from './ui.jsx';
 
 const storageKey = (id) => `medregister-draft-v3:${hasBlobSource ? 'blob' : 'sample'}:${id}`;
 const collator = new Intl.Collator('en-IN', { sensitivity: 'base', numeric: true });
@@ -53,7 +54,9 @@ function InfoField({ icon: Icon, label, children }) {
   );
 }
 
-export function Register({ published, owner }) {
+const NO_PUBLISHER = { available: false, signedIn: false, pharmacyIds: [] };
+
+export function Register({ published, owner, publisher = NO_PUBLISHER, onPublished }) {
   const baseline = JSON.stringify(published);
   const [draft, setDraft] = useState(() => owner ? loadDraft(published, baseline) : {});
   const [preview, setPreview] = useState(false);
@@ -62,6 +65,9 @@ export function Register({ published, owner }) {
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState('listed');
   const [notice, setNotice] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
+  const canPublish = publisher.signedIn && publisher.pharmacyIds.includes(published.id);
   const pharmacy = preview && draft.data ? draft.data : published;
   const hospital = pharmacy.type === HOSPITAL;
   const url = shareUrl(published.id);
@@ -98,7 +104,7 @@ export function Register({ published, owner }) {
     setNotice(diff.total ? `Draft saved: ${describeChanges(diff)}. Public stock has not changed.` : 'This matches the published stock, so there is nothing to save.');
   }
 
-  function discard() {
+  function clearDraft() {
     try {
       localStorage.removeItem(storageKey(published.id));
     } catch (error) {
@@ -106,7 +112,34 @@ export function Register({ published, owner }) {
     }
     setDraft({});
     setPreview(false);
+  }
+
+  function discard() {
+    clearDraft();
     setNotice('Draft discarded. Showing published stock.');
+  }
+
+  async function publish() {
+    setPublishing(true);
+    setPublishError('');
+    try {
+      const result = await publishStock(published, draft.data.medicines);
+      if (result.ok && result.data?.pharmacy) {
+        clearDraft();
+        setDialog(null);
+        onPublished(result.data.pharmacy);
+        setNotice(`Published. Patients now see the stock dated ${formatDate(result.data.pharmacy.updated)}. The previous version was backed up in Azure.`);
+        return;
+      }
+      const fallback = result.status === 401 ? 'Your sign-in has expired. Sign in again to publish.' : `Publishing failed (HTTP ${result.status}). Nothing was changed.`;
+      const details = (result.data?.details ?? []).slice(0, 5).map(({ line, message }) => line ? `Row ${line}: ${message}` : message);
+      setPublishError([result.data?.error ?? fallback, ...details].join(' '));
+    } catch (error) {
+      console.error('Could not publish', error);
+      setPublishError('Publishing failed. Check your connection and try again. Nothing was changed.');
+    } finally {
+      setPublishing(false);
+    }
   }
 
   function exportJson() {
@@ -184,9 +217,17 @@ export function Register({ published, owner }) {
           </li>
           <li>
             <span className="step-no">3</span>
-            <div><strong>Publish</strong><small>Export the JSON and send it to an authorized Azure uploader.</small>
+            <div><strong>Publish</strong><small>{canPublish
+              ? `Signed in as ${publisher.user}. Publishing updates the public page right away.`
+              : publisher.signedIn
+                ? `Signed in as ${publisher.user}, who is not authorized for this pharmacy. Export the JSON instead.`
+                : publisher.available
+                  ? 'Sign in with an authorized GitHub account to publish, or export the JSON.'
+                  : 'Direct publishing works on the deployed site. Here, export the JSON instead.'}</small>
               <div className="step-actions">
-                <button className="button primary" disabled={!draft.data} onClick={exportJson}><Download size={16} /> Export JSON</button>
+                {canPublish && <button className="button primary" disabled={!draft.data} onClick={() => { setPublishError(''); setDialog('publish'); }}><CloudUpload size={16} /> Publish to Azure</button>}
+                {publisher.available && !publisher.signedIn && <a className="button primary" href={signInUrl()}><LogIn size={16} /> Sign in to publish</a>}
+                <button className={canPublish || (publisher.available && !publisher.signedIn) ? 'button' : 'button primary'} disabled={!draft.data} onClick={exportJson}><Download size={16} /> Export JSON</button>
                 {(draft.data || draft.stale) && <button className="button" onClick={discard}><Trash2 size={16} /> Discard draft</button>}
               </div>
             </div>
@@ -270,6 +311,15 @@ export function Register({ published, owner }) {
 
       {dialog === 'edit' && <StockEditor pharmacy={draft.data ?? published} close={() => setDialog(null)} save={saveDraft} />}
       {dialog === 'import' && <ImportStock pharmacy={draft.data ?? published} close={() => setDialog(null)} save={saveDraft} />}
+      {dialog === 'publish' && changes && <Dialog title="Publish stock update" close={() => setDialog(null)}>
+        <p className="dialog-copy">Publish <strong>{describeChanges(changes)}</strong> for <strong>{published.name}</strong>? Patients will see this stock as soon as it is saved, dated {formatDate(istDate.format(new Date()))}.</p>
+        <p className="dialog-copy">The current public file is backed up in Azure before it is replaced. If someone else published first, nothing is overwritten.</p>
+        {publishError && <p className="warning" role="alert">{publishError}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="button" disabled={publishing} onClick={() => setDialog(null)}>Cancel</button>
+          <button type="button" className="button primary" disabled={publishing} onClick={publish}><CloudUpload size={16} /> {publishing ? 'Publishing...' : 'Publish now'}</button>
+        </div>
+      </Dialog>}
     </>
   );
 }

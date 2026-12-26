@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readSheet } from 'read-excel-file/universal';
 import writeXlsxFile from 'write-excel-file/universal';
 import { pharmacies } from './data.js';
-import { diffStock, normalizeMedicines, parseStockSheet, stockToSheet } from './stock.js';
+import { diffStock, normalizeMedicines, parseStockSheet, stockToSheet } from '../api/shared/stock.js';
 
 const [hospital, retail] = pharmacies;
 

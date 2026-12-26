@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Download, FileSpreadsheet, Minus, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { downloadStockWorkbook, MAX_FILE_MB, readStockFile } from './excel.js';
-import { diffStock, fieldsFor, HOSPITAL, normalizeMedicines } from './stock.js';
+import { diffStock, fieldsFor, HOSPITAL, normalizeMedicines } from '../api/shared/stock.js';
 import { Dialog, plural } from './ui.jsx';
 
 export function describeChanges({ added, updated, removed }) {

@@ -1,5 +1,5 @@
 import { pharmacies, sampleDirectory } from './data.js';
-import { validateDirectory, validatePharmacy } from './registry.js';
+import { validateDirectory, validatePharmacy } from '../api/shared/registry.js';
 
 const container = import.meta.env.VITE_BLOB_CONTAINER_URL?.trim();
 export const hasBlobSource = Boolean(container);

@@ -1,6 +1,6 @@
 import { readSheet } from 'read-excel-file/browser';
 import writeXlsxFile from 'write-excel-file/browser';
-import { parseStockSheet, stockToSheet } from './stock.js';
+import { parseStockSheet, stockToSheet } from '../api/shared/stock.js';
 
 export const MAX_FILE_MB = 5;
 

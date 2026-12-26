@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pharmacies, sampleDirectory } from './data.js';
-import { normalizeMobile, validateDirectory, validatePharmacy, withMedicines } from './registry.js';
+import { normalizeMobile, validateDirectory, validatePharmacy, withMedicines } from '../api/shared/registry.js';
 
 test('demo lookup maps a normalized mobile to its assigned stores', () => {
   const { demoOwners } = validateDirectory(sampleDirectory);
